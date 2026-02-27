@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Absensi UPTD Puskesmas Mila</title>
+    <style>
+        :root {
+            --baby-blue: #E0F2FE;
+            --ocean-blue: #0284c7;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: var(--baby-blue);
+            font-family: "Times New Roman", Times, serif;
+            margin: 0;
+            padding: 15px;
+        }
+
+        .container {
+            background: white;
+            width: 100%;
+            margin: auto;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .judul-halaman { 
+            text-align: center; 
+            text-transform: uppercase; 
+            text-decoration: underline;
+            margin-bottom: 20px;
+            font-size: 18px;
+        }
+
+        .info-header {
+            text-align: left;
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 15px;
+            line-height: 1.6;
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        #searchInput {
+            padding: 10px 15px;
+            width: 250px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            border: 1.5px solid black;
+        }
+
+        th, td { 
+            border: 1px solid black; 
+            padding: 8px 4px; 
+            text-align: center; 
+            vertical-align: middle; 
+            font-size: 13px;
+        }
+
+        th { 
+            background-color: var(--baby-blue) !important; 
+            color: black;
+            text-transform: uppercase; 
+            font-size: 11px;
+            font-weight: bold;
+            -webkit-print-color-adjust: exact; 
+            print-color-adjust: exact;
+        }
+
+        .info-nama { font-weight: bold; display: block; font-size: 13px; margin-bottom: 2px; }
+        .info-nip { font-size: 11px; display: block; }
+        .info-jabatan { font-size: 10px; font-style: italic; display: block; }
+
+        .btn { padding: 9px 15px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-family: "Times New Roman"; }
+        .btn-blue { background: var(--ocean-blue); color: white; }
+        .btn-print { background: #059669; color: white; }
+        .btn-gray { background: #64748b; color: white; }
+        .btn-lock { background: #ef4444; color: white; }
+
+        select {
+            width: 100%;
+            border: 1px solid #ddd;
+            padding: 4px;
+            text-align: center;
+            background: #fff;
+            border-radius: 4px;
+            appearance: none;
+            -webkit-appearance: none;
+            cursor: pointer;
+        }
+        
+        select:disabled { border: none; background: transparent; color: black; cursor: default; }
+
+        /* REKAP OVERLAY */
+        #rekapOverlay { display: none; }
+        #rekapOverlay.active {
+            display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; z-index: 999; overflow-y: auto; padding: 30px;
+        }
+
+        /* --- PENGATURAN KHUSUS CETAK (PDF/PRINTER) --- */
+        @media print {
+            @page { 
+                size: A4 portrait; 
+                margin: 1cm; 
+            }
+            
+            .no-print, .toolbar, button { display: none !important; }
+            body { background: white !important; padding: 0 !important; }
+            .container { width: 100% !important; padding: 0 !important; box-shadow: none !important; }
+            
+            th { 
+                background-color: var(--baby-blue) !important; 
+                -webkit-print-color-adjust: exact;
+            }
+
+            /* Pengaturan Lebar Kolom Rekapan Saat Print */
+            .col-no-rekap { width: 30px !important; }
+            .col-pegawai-rekap { width: 45% !important; text-align: left !important; padding-left: 10px !important; }
+            .col-unit-rekap { width: 20% !important; }
+            .col-absen-rekap { width: 25px !important; font-size: 10px !important; }
+            .col-kerja-rekap { width: 40px !important; }
+            .col-persen-rekap { width: 50px !important; }
+
+            /* Pengaturan Lebar Kolom Harian Saat Print */
+            .col-no-harian { width: 30px !important; }
+            .col-pegawai-harian { width: 50% !important; text-align: left !important; padding-left: 10px !important; }
+            .col-unit-harian { width: 20% !important; }
+            .col-status-harian { width: 60px !important; }
+
+            td { padding: 6px 3px !important; font-size: 11px !important; }
+            .info-nama { font-size: 12px !important; }
+
+            .ttd-container { display: block !important; float: right; margin-top: 30px; text-align: center; width: 230px; }
+            
+            body.mode-rekap #mainContent { display: none !important; }
+            body.mode-rekap #rekapOverlay { display: block !important; position: static !important; }
+        }
+    </style>
+</head>
+<body id="appBody">
+
+<div class="container" id="mainContent">
+    <h2 class="judul-halaman">Daftar Kehadiran Pegawai Harian</h2>
+    
+    <div class="info-header">
+        Satuan Kerja : UPTD Puskesmas Mila <br>
+        Tanggal : <span id="txtTgl"></span>
+    </div>
+
+    <div class="toolbar no-print">
+        <div>
+            <input type="text" id="searchInput" onkeyup="renderTable()" placeholder="Cari nama atau NIP...">
+            <input type="date" id="tglGlobal" onchange="renderTable()" style="padding: 9px; border-radius: 5px; border: 1px solid #ccc;">
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button id="btnLock" class="btn btn-lock" onclick="toggleLock()">Kunci Data</button>
+            <button class="btn btn-blue" onclick="tambahPegawai()">+ Tambah Pegawai</button>
+            <button class="btn btn-print" onclick="cetakHarian()">Cetak Harian</button>
+            <button class="btn btn-gray" onclick="bukaRekap()">Lihat Rekapan</button>
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th class="col-no-harian">No</th>
+                <th class="col-pegawai-harian">Pegawai</th>
+                <th class="col-unit-harian">Unit Organisasi</th>
+                <th class="col-status-harian">Pagi</th>
+                <th class="col-status-harian">Sore</th>
+                <th class="no-print" style="width: 70px;">Aksi</th>
+            </tr>
+        </thead>
+        <tbody id="bodyHarian"></tbody>
+    </table>
+
+    <div class="ttd-container" style="display:none;">
+        <p>Mila, <span class="ttd-tgl"></span><br>Kepala UPTD Puskesmas Mila,</p>
+        <br><br><br>
+        <p><b>( _______________________ )</b><br>NIP. ........................................</p>
+    </div>
+    <div style="clear:both;"></div>
+</div>
+
+<div id="rekapOverlay">
+    <div class="no-print" style="margin-bottom: 20px;">
+        <button class="btn btn-gray" onclick="tutupRekap()"> ← Kembali</button>
+        <button class="btn btn-print" onclick="cetakRekapan()">Cetak Rekapan (A4)</button>
+    </div>
+
+    <h2 class="judul-halaman">Rekapitulasi Kehadiran Pegawai</h2>
+    <div class="info-header">
+        Satuan Kerja : UPTD Puskesmas Mila <br>
+        Periode : <span id="rekapPeriode"></span>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th rowspan="2" class="col-no-rekap">No</th>
+                <th rowspan="2" class="col-pegawai-rekap">Pegawai</th>
+                <th rowspan="2" class="col-unit-rekap">Unit Organisasi</th>
+                <th colspan="5">Absensi</th>
+                <th rowspan="2" class="col-kerja-rekap">Hari Kerja</th>
+                <th rowspan="2" class="col-persen-rekap">Hadir (%)</th>
+            </tr>
+            <tr>
+                <th class="col-absen-rekap">H</th><th class="col-absen-rekap">A</th><th class="col-absen-rekap">I</th><th class="col-absen-rekap">S</th><th class="col-absen-rekap">C</th>
+            </tr>
+        </thead>
+        <tbody id="bodyRekap"></tbody>
+    </table>
+
+    <div class="ttd-container" style="display:block; float:right;">
+        <p>Mila, <span class="ttd-tgl"></span><br>Kepala UPTD Puskesmas Mila,</p>
+        <br><br><br>
+        <p><b>( _______________________ )</b><br>NIP. ........................................</p>
+    </div>
+    <div style="clear:both;"></div>
+</div>
+
+<script>
+    let pegawaiList = JSON.parse(localStorage.getItem('mila_pegawai')) || [];
+    let absenData = JSON.parse(localStorage.getItem('mila_absen')) || {};
+    let lockedDates = JSON.parse(localStorage.getItem('mila_locked')) || {};
+
+    document.getElementById('tglGlobal').valueAsDate = new Date();
+
+    function renderTable() {
+        const tbody = document.getElementById('bodyHarian');
+        const filter = document.getElementById('searchInput').value.toLowerCase();
+        const tgl = document.getElementById('tglGlobal').value;
+        const isLocked = lockedDates[tgl] || false;
+        
+        tbody.innerHTML = "";
+        
+        const formatTgl = new Date(tgl).toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
+        document.getElementById('txtTgl').innerText = formatTgl;
+        document.querySelectorAll('.ttd-tgl').forEach(el => el.innerText = formatTgl);
+
+        const btnLock = document.getElementById('btnLock');
+        btnLock.innerText = isLocked ? "Buka Kunci" : "Kunci Data";
+        btnLock.style.background = isLocked ? "#059669" : "#ef4444";
+
+        let filtered = pegawaiList.filter(p => p.nama.toLowerCase().includes(filter) || p.nip.includes(filter));
+
+        filtered.forEach((p, i) => {
+            const valP = absenData[`${tgl}_${p.nip}_pagi`] || "";
+            const valS = absenData[`${tgl}_${p.nip}_sore`] || "";
+            const row = tbody.insertRow();
+            row.innerHTML = `
+                <td>${i+1}</td>
+                <td class="col-pegawai-harian">
+                    <span class="info-nama">${p.nama}</span>
+                    <span class="info-nip">NIP. ${p.nip}</span>
+                    <span class="info-jabatan">${p.jabatan}</span>
+                </td>
+                <td>Puskesmas Mila</td>
+                <td>${getSelect(p.nip, 'pagi', valP, isLocked)}</td>
+                <td>${getSelect(p.nip, 'sore', valS, isLocked)}</td>
+                <td class="no-print"><button onclick="hapusPegawai(${i})" style="color:red; background:none; border:none; cursor:pointer;" ${isLocked?'disabled':''}>Hapus</button></td>`;
+        });
+    }
+
+    function getSelect(nip, tipe, val, isLocked) {
+        const opsi = ["Hadir", "Alfa", "Izin", "Sakit", "Cuti"];
+        let options = `<option value="">- Pilih -</option>`;
+        opsi.forEach(o => {
+            options += `<option value="${o}" ${val==o?'selected':''}>${o}</option>`;
+        });
+        return `<select onchange="saveAbsen('${nip}', '${tipe}', this.value)" ${isLocked ? 'disabled' : ''}>${options}</select>`;
+    }
+
+    function saveAbsen(nip, tipe, val) {
+        const tgl = document.getElementById('tglGlobal').value;
+        absenData[`${tgl}_${nip}_${tipe}`] = val;
+        localStorage.setItem('mila_absen', JSON.stringify(absenData));
+    }
+
+    function toggleLock() {
+        const tgl = document.getElementById('tglGlobal').value;
+        lockedDates[tgl] = !lockedDates[tgl];
+        localStorage.setItem('mila_locked', JSON.stringify(lockedDates));
+        renderTable();
+    }
+
+    function bukaRekap() {
+        document.getElementById('appBody').classList.add('mode-rekap');
+        const body = document.getElementById('bodyRekap');
+        body.innerHTML = "";
+        const tglVal = document.getElementById('tglGlobal').value;
+        document.getElementById('rekapPeriode').innerText = new Date(tglVal).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+        pegawaiList.forEach((p, i) => {
+            let s = { Hadir:0, Alfa:0, Izin:0, Sakit:0, Cuti:0, total:0 };
+            for(let key in absenData) {
+                if(key.includes(p.nip)) {
+                    let v = absenData[key];
+                    if(v && s[v] !== undefined) {
+                        s[v] += 0.5;
+                        s.total += 0.5;
+                    }
+                }
+            }
+            const persen = s.total > 0 ? ((s.Hadir / s.total) * 100).toFixed(1) : "0.0";
+            body.innerHTML += `<tr>
+                <td>${i+1}</td>
+                <td class="col-pegawai-rekap">
+                    <span class="info-nama">${p.nama}</span>
+                    <span class="info-nip">NIP. ${p.nip}</span>
+                    <span class="info-jabatan">${p.jabatan}</span>
+                </td>
+                <td class="col-unit-rekap">Puskesmas Mila</td>
+                <td>${s.Hadir}</td><td>${s.Alfa}</td><td>${s.Izin}</td><td>${s.Sakit}</td><td>${s.Cuti}</td>
+                <td>${Math.ceil(s.total)}</td><td><b>${persen}%</b></td>
+            </tr>`;
+        });
+        document.getElementById('rekapOverlay').classList.add('active');
+    }
+
+    function cetakHarian() { document.getElementById('appBody').classList.remove('mode-rekap'); setTimeout(() => window.print(), 300); }
+    function cetakRekapan() { document.getElementById('appBody').classList.add('mode-rekap'); setTimeout(() => window.print(), 300); }
+    function tutupRekap() { 
+        document.getElementById('rekapOverlay').classList.remove('active'); 
+        document.getElementById('appBody').classList.remove('mode-rekap');
+    }
+    
+    function tambahPegawai() {
+        let n = prompt("Nama:"), ni = prompt("NIP:"), j = prompt("Jabatan:");
+        if(n && ni && j) { pegawaiList.push({nama:n, nip:ni, jabatan:j}); localStorage.setItem('mila_pegawai', JSON.stringify(pegawaiList)); renderTable(); }
+    }
+    function hapusPegawai(i) { if(confirm("Hapus?")) { pegawaiList.splice(i, 1); localStorage.setItem('mila_pegawai', JSON.stringify(pegawaiList)); renderTable(); } }
+    
+    renderTable();
+</script>
+</body>
+</html>
